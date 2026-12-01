@@ -42,8 +42,11 @@ class Field:
         """Allows to write a command on the node console"""
         p = self.procs.get(nid)
         if p and p.poll() is None:      # checks if the node is still running
-            p.stdin.write(text + "\n")
-            p.stdin.flush()
+            try:
+                p.stdin.write(text + "\n")
+                p.stdin.flush()
+            except OSError:
+                pass
 
     def kill(self, nid):
         p = self.procs.pop(nid, None)
