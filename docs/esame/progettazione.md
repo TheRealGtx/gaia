@@ -127,29 +127,34 @@ Se node.py non risponde, main.py non chiama show_state, dopo 5 s il Supervisor n
 
 ### Task di node.py
 
+node.py usa la stessa architettura dello sketch: una classe Task con un periodo e tick(), e uno Scheduler cooperativo con periodo base 500ms, l'MCD dei periodi (500, 1000, 15000). Tra un tick e l'altro lo Scheduler attende sui due socket (select) e, appena arriva un messaggio, chiama il suo gestore: è la parte a eventi, come le callback del Bridge sull'MCU.
+
 | Task | Periodo | Cosa fa |
 | --- | --- | --- |
-| main | 500ms | Calcola l'anomalia dall'ultima lettura (get_anomaly()), poi effettua un round del calcolo distribuito (update()) |
-| send_loop | 1s | Invia lo stato ai vicini, ogni 15s aggiunge anche mu, sigma e n |
-| param_loop | 15s | Fonde le statistiche dei vicini vivi nel modello locale |
-| recv_loop | - | Riceve gli stati, li valida e aggiorna la tabella dei vicini |
-| sensor_loop | - | Riceve la lettura da main.py e risponde con lo stato del nodo |
+| RoundTask | 500ms | Calcola l'anomalia dall'ultima lettura, poi un round del calcolo distribuito: gradiente, FSM dell'allerta e via di fuga |
+| ParamTask | 15s | Fonde le statistiche dei vicini vivi nel modello locale |
+| StateTask | 1s | Invia lo stato ai vicini (uno ogni 15 porta anche mu, sigma e n) e stampa la riga di log |
+
+| Evento | Gestore | Cosa fa |
+| --- | --- | --- |
+| Stato di un vicino (UDP 5005) | on_neighbour_message() | Lo valida e aggiorna la tabella dei vicini |
+| Lettura da main.py (UDP 5006) | on_sensor_request() | Salva la lettura e risponde subito con lo stato del nodo |
 
 Motivazione dei periodi:
 - Stato ogni secondo: lo stato di un incendio non cambia in meno di un secondo e un messaggio al secondo per nodo è un costo di rete trascurabile.
-- main a 500ms: metà del periodo dello stato, quindi lo stato del nodo riflette l'ultimo messaggio ricevuto con al massimo mezzo secondo di ritardo.
+- RoundTask a 500ms: metà del periodo dello stato, quindi lo stato del nodo riflette l'ultimo messaggio ricevuto con al massimo mezzo secondo di ritardo.
 - Parametri ogni 15s: le statistiche di un ambiente cambiano lentamente. Mandarle in uno stato su 15 invece che in tutti riduce di 15 volte il costo dell'apprendimento.
+- La risposta a main.py è un evento e non un task: main.py aspetta la risposta al massimo 0.5s, quindi rispondere al tick successivo arriverebbe tardi.
+- Nello stesso tick i task girano in ordine RoundTask, ParamTask, StateTask, così lo stato inviato contiene il round appena calcolato e le statistiche appena fuse.
 
-Concorrenza: state, la tabella dei vicini e i parametri sono condivisi tra i thread e protetti da un unico threading.Lock. Per evitare che un thread lento blocchi gli altri:
-- La lettura del sensore e merge_params() (il calcolo più lungo) avvengono fuori dal lock. Se una lettura si bloccasse tenendo il lock, anche send_loop() si fermerebbe e il nodo sparirebbe dalla rete pur essendo vivo.
-- Ogni thread cattura le proprie eccezioni. Un pacchetto malformato non deve terminare recv_loop().
+Concorrenza: task e gestori girano tutti nello stesso thread, quindi lo stato del nodo non ha bisogno di lock e non ci sono race condition. L'unica eccezione è la simulazione: un secondo thread legge i comandi da tastiera (su Windows select funziona solo sui socket) e scrive un solo valore, l'anomalia simulata, con un'assegnazione che in Python è atomica. Ogni gestore cattura le proprie eccezioni: un pacchetto malformato non ferma lo Scheduler.
 
 ### Operazioni del nodo
 
 - **Vicino**: ogni vicino è vivo se il suo ultimo stato valido ha meno di 4s. Con uno stato al secondo, il nodo tollera 3 pacchetti persi prima di dichiararlo morto. Un vicino morto viene tolto dalla tabella insieme alle sue statistiche, quindi non contribuisce più né al gradiente né all'apprendimento.
 - **Lettura del sensore**: una lettura più vecchia di 5s non si usa. Se main.py si blocca il nodo non deve continuare a valutare una temperatura vecchia.
 - **Ruolo nel gradiente**: è ricalcolato a ogni round dai valori correnti. Le uscite sono dist e via, ovvero il vicino da cui arriva la distanza.
-- **Allerta di consenso**: si accende solo se l'anomalia locale supera 0.7 e almeno un vicino la supera. Si spegne solo quando l'anomalia scende sotto 0.4 e nessun vicino è più d'accordo. Tra 0.4 e 0.7 lo stato resta quello che era. Serve per evitare che un solo sensore guasto possa dare l'allarme.
+- **Allerta di consenso**: è l'unica FSM del nodo, con due stati (ALERT_OFF e ALERT_ON) dentro RoundTask, perché è l'unica decisione che dipende da cosa è successo prima. Gradiente e via di fuga invece sono uscite ricalcolate a ogni round dai valori correnti. L'allerta si accende solo se l'anomalia locale supera 0.7 e almeno un vicino la supera. Si spegne solo quando l'anomalia scende sotto 0.4 e nessun vicino è più d'accordo. Tra 0.4 e 0.7 lo stato resta quello che era. Serve per evitare che un solo sensore guasto possa dare l'allarme.
 
 ### Algoritmi usati
 
