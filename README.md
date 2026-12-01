@@ -21,8 +21,7 @@ L'inventario completo, con chi ha scritto cosa e cosa è stato tolto, è in [`do
 Serve solo Python 3. Ogni nodo è un vero `node.py` in un processo separato, in unicast su `127.0.0.1`:
 
 ```bash
-python aggregate/sim.py --list                   # gli scenari
+python aggregate/sim.py --help                   # gli scenari
 python aggregate/sim.py --scenario consensus     # due nodi caldi: scatta l'allerta
 python aggregate/sim.py --scenario failure       # muore il nodo in mezzo
-python aggregate/sim.py --scenario reroute --topology ring --nodes 4
 ```

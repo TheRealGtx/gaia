@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Gaia node. Every board runs this same program.
-Periodic tasks run by a cooperative scheduler, all in one thread.
+Periodic tasks run by a cooperative scheduler, all in one thread (except the key_loop).
 The node exchanges a state message with the neighbours listed in NEIGHBORS
 and computes by itself dist, alert and escape_to. main.py sends the sensor 
 reading to SENSOR_PORT and gets this node's state back in the same exchange.
@@ -22,7 +22,7 @@ from sensing_ml.model import anomaly_score, get_params, merge_params
 NODE_ID = int(os.environ.get("NODE_ID", 1))
 NEIGHBORS = {int(x) for x in os.environ.get("NEIGHBORS", "2").replace(" ", "").split(",") if x} # uses 2 by default
 MODE = os.environ.get("MODE", "broadcast").lower() # broadcast or unicast
-AGREE_MIN = int(os.environ.get("AGREE_MIN", 1)) # number of neighbors needed for consent
+AGREE_MIN = 1 # number of neighbors needed for consent
 PORT = 5200 + NODE_ID if MODE == "unicast" else 5005
 SENSOR_PORT = 5100 + NODE_ID if MODE == "unicast" else 5006
 BROADCAST = "255.255.255.255"
@@ -114,7 +114,7 @@ def on_sensor_request(s):
         reading["value"], reading["at"] = r, time.time()
 
     reply = {"id": NODE_ID, "dist": state["dist"], "alert": state["alert"], "escape_to": state["escape_to"],
-              "via": state["via"], "anomaly": round(state["anomaly"], 3)} # uses 3 as default anomaly
+              "via": state["via"], "anomaly": round(state["anomaly"], 3)}
     
     try:
         s.sendto(json.dumps(reply).encode(), addr)
@@ -150,7 +150,7 @@ def valid_message(m):
     return m
 
 def on_neighbour_message(s):
-    """"Receives a message from a neighbour"""
+    """Receives a message from a neighbour"""
     try:
         data, _ = s.recvfrom(2048)
         m = valid_message(json.loads(data))
@@ -225,10 +225,11 @@ class RoundTask(Task):
     def tick(self):
         state["anomaly"] = get_anomaly()
         nb = alive_neighbours()
+
         if state["anomaly"] > ON_THRESHOLD:
             state["dist"], state["via"] = 0, None   # 0 = I am the hazard
         else:
-            offers = [m for m in nb if m.get("via") != NODE_ID and m["dist"] < UNKNOWN] # valid escapes are not via myself and at a reachable distance
+            offers = [m for m in nb if m.get("via") != NODE_ID and m["dist"] < UNKNOWN] # valid gradients offers are not via myself and at a reachable distance
 
             if offers:
                 best = min(offers, key=lambda m: m["dist"])
@@ -261,7 +262,7 @@ class StateTask(Task):
         msg = {"id": NODE_ID, "boot": BOOT, **state, "ts": time.time()} # places state into msg
 
         if self.sent % (PARAM_PERIOD // STATE_PERIOD) == 0: # send model params once every PARAM_PERIOD ms
-            msg.update(get_params(share=True))  # from main.py
+            msg.update(get_params(share=True))  # from model.py
 
         self.sent += 1
         data = json.dumps(msg).encode()
@@ -288,7 +289,7 @@ class ParamTask(Task):
 
         if others:
             try:
-                merge_params(others)    # from main.py
+                merge_params(others)    # from model.py
             except Exception as e:
                 print("merge_params failed:", e)
 
@@ -299,7 +300,7 @@ def key_loop():
         cmd = line.strip().lower()
 
         if cmd == "a":
-            fake["anomaly"] = 0.0 if fake["anomaly"] > ON_THRESHOLD else 1.0    # triggers an anomaly, only if not already triggered
+            fake["anomaly"] = 0.0 if fake["anomaly"] > ON_THRESHOLD else 1.0    # triggers or turns off an anomaly
         elif cmd == "q":
             running["on"] = False   # quits the simulation
             return
