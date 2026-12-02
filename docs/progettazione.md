@@ -1,5 +1,7 @@
 ### Embedded Systems and IoT - ISI LT - a.y. 2025/2026
 
+AGGIUGNERE SEZIONE SU COME RUNNARE, BREVE INTRO SU ARDUINO UNO Q, FUNZIONAMENTO DEI VARI FILE PYTHON (SE NON CÈ GIÀ), RICONTROLLARE TUTTO, TESTARE CODICE
+
 ## Gaia: rete di nodi per il rilevamento di anomalie termiche
 
 Ogni nodo è un Arduino UNO Q con un sensore di temperatura. I nodi parlano solo con i vicini, senza server. Ognuno calcola quanto è lontano dal pericolo usando il gradiente, fa partire un'allerta solo se un vicino è d'accordo e mostra sulla matrice LED da che parte allontanarsi.

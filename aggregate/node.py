@@ -262,7 +262,7 @@ class StateTask(Task):
         msg = {"id": NODE_ID, "boot": BOOT, **state, "ts": time.time()} # places state into msg
 
         if self.sent % (PARAM_PERIOD // STATE_PERIOD) == 0: # send model params once every PARAM_PERIOD ms
-            msg.update(get_params(share=True))  # from model.py
+            msg.update(get_params())  # from model.py
 
         self.sent += 1
         data = json.dumps(msg).encode()

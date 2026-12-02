@@ -1,14 +1,3 @@
-# node / next (dashboard/)
-node_modules/
-.next/
-.next-public/
-out/
-dist/
-build/
-*.tsbuildinfo
-npm-debug.log*
-yarn-error.log*
-
 # python (aggregate/, sensing_ml/, dashboard/gateway/)
 __pycache__/
 *.py[cod]
@@ -16,25 +5,5 @@ __pycache__/
 venv/
 .pytest_cache/
 
-# local config and secrets: never on the demo repo
-.env
-.env.*
-!.env.example
-
-# sensor recordings written by main.py on the boards (calibration copies live in sensing_ml/)
-readings.csv
-
-# recordings and captures, kept out of git on purpose (they are huge)
-*.mp4
-*.mov
-
-# os / editor
-.DS_Store
-Thumbs.db
-.idea/
+# editor
 .vscode/
-
-# App Lab libraries copied out of its docker image by setup_bridge.sh:
-# tens of MB of binaries, different on every board, never in git.
-.bridge/
-
